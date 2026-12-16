@@ -6144,6 +6144,15 @@ def test_load_store_chunk():
     assert all(actual == expected)
 
 
+@pytest.mark.parametrize("lazy", [False, True])
+def test_scalar_setitem_across_masked_chunks(lazy):
+    indexer = np.array([0, -1, -1, -1, 1, -1, 0])
+    data = da.from_array(np.array([2.0, 5.0]), chunks=1)
+    result = data[indexer]
+    result[(indexer == -1,)] = data.sum() if lazy else 7.0
+    assert_eq(result, np.array([2.0, 7.0, 7.0, 7.0, 5.0, 7.0, 2.0]))
+
+
 def test_scalar_setitem():
     """After a da.Array.__getitem__ call that returns a scalar, the chunk contains a
     read-only np.generic instead of a writable np.ndarray. This is a specific quirk of

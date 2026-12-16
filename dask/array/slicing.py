@@ -1833,6 +1833,7 @@ def setitem_array(out_name, array, indices, value):
 
     # Create a new "setitem" dask entry for each block in the array
     dsk = {}
+    scalar_key = None
     out_name = (out_name,)
     for in_key, locations in zip(in_keys, array_locations):
         # Now loop round each block dimension.
@@ -1909,7 +1910,10 @@ def setitem_array(out_name, array, indices, value):
                 # Index is a 1-d array
                 is_bool = index.dtype == bool
                 block_index = block_index_from_1d_index(dim, loc0, loc1, is_bool)
-                if is_bool:
+                if value_ndim == 0:
+                    # A scalar has no value dimensions to slice or offset.
+                    block_index_size = n_preceding = None
+                elif is_bool:
                     block_index_size = block_index_shape_from_1d_bool_index(
                         dim, loc0, loc1
                     )
@@ -1949,6 +1953,15 @@ def setitem_array(out_name, array, indices, value):
             # This block does not overlap the indices for all
             # dimensions, so pass the block through unchanged.
             dsk[out_key] = in_key
+            continue
+
+        if value_ndim == 0:
+            # All overlapping blocks use the same scalar, including when
+            # the scalar is itself a lazy reduction.
+            if scalar_key is None:
+                scalar_key = value.__dask_keys__()[0]
+                dsk = merge(dict(value.dask), dsk)
+            dsk[out_key] = (setitem, in_key, scalar_key, block_indices)
             continue
 
         # Still here? Then this block overlaps the indices for all
