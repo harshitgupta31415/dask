@@ -62,7 +62,7 @@ def pandas_read_text(
     dtypes : dict
         dtypes to assign to columns
     path : tuple
-        A tuple containing path column name, path to file, and an ordered list of paths.
+        A tuple containing the path column name, file path and ordered categories.
 
     See Also
     --------
@@ -81,7 +81,7 @@ def pandas_read_text(
         raise ValueError("Columns do not match", df.columns, columns)
     if path:
         colname, path, paths = path
-        code = paths.index(path)
+        code = paths.get_loc(path) if isinstance(paths, pd.Index) else paths.index(path)
         df = df.assign(
             **{colname: pd.Categorical.from_codes(np.full(len(df), code), paths)}
         )
@@ -245,6 +245,7 @@ def text_blocks_to_pandas(
     is_first = tuple(block_mask(block_lists))
     is_last = tuple(block_mask_last(block_lists))
 
+    path_categories = None
     if path:
         colname, path_converter = path
         paths = [b.args[0].path for b in blocks]
@@ -256,6 +257,11 @@ def text_blocks_to_pandas(
                     np.zeros(len(head), dtype=int), set(paths)
                 )
             }
+        )
+        # Share the sorted categories and their lookup index across partitions.
+        # Keep the metadata's original category order.
+        path_categories = pd.Index(
+            sorted(head[colname].cat.categories), tupleize_cols=False
         )
         path = (colname, paths)
 
@@ -274,7 +280,7 @@ def text_blocks_to_pandas(
             _read_csv,
             full_columns=columns,
             colname=colname,
-            head=head,
+            path_categories=path_categories,
             header=header,
             reader=reader,
             dtypes=dtypes,
@@ -298,7 +304,7 @@ def _read_csv(
     reader,
     header,
     dtypes,
-    head,
+    path_categories,
     colname,
     full_columns,
     enforce,
@@ -310,11 +316,7 @@ def _read_csv(
 
     # Construct `path_info`
     if path is not None:
-        path_info = (
-            colname,
-            path,
-            sorted(head[colname].cat.categories),
-        )
+        path_info = (colname, path, path_categories)
     else:
         path_info = None
 

@@ -522,6 +522,23 @@ def test_read_csv_include_path_column_with_multiple_partitions_per_file(dd_read,
 # for both is implemented using the same code.
 
 
+def test_include_path_column_shared_categories():
+    with filetexts(csv_files, mode="b"):
+        df = dd.read_csv(
+            ["2014-01-03.csv", "2014-01-01.csv", "2014-01-02.csv"],
+            include_path_column="source",
+            converters={"source": parse_filename},
+            blocksize=None,
+        )
+        parts = dask.compute(*df.to_delayed(), scheduler="synchronous")
+        categories = parts[0].source.cat.categories
+        assert categories.tolist() == sorted(csv_files)
+        assert all(part.source.cat.categories is categories for part in parts)
+        assert parts[0].source.tolist() == ["2014-01-03.csv"] * 3
+        assert parts[1].source.tolist() == ["2014-01-01.csv"] * 3
+        assert parts[2].empty
+
+
 def test_read_csv_index():
     with filetext(csv_text) as fn:
         f = dd.read_csv(fn, blocksize=20).set_index("amount")
